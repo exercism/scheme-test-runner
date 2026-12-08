@@ -38,15 +38,32 @@
   (filter test-result? results))
 
 (define (report-results results)
-  (write-results
-   `((version . 2)
-     . ,(if (result-ok? results)
-            `((status
-               . ,(if (zero? (failure-count results)) 'pass 'fail))
-              (tests
-               ,@(map report-test (get-tests results))))
-            `((status . error)
-              (message . ,(cdr-or (assoc 'message results) "")))))))
+  (let ((tests (get-tests results)))
+    (write-results
+     ;; Version 3 of the interface adds task_id, which only the tests of
+     ;; concept exercises have.
+     `((version . ,(if (any task-id tests) 3 2))
+       . ,(if (result-ok? results)
+              `((status
+                 . ,(if (zero? (failure-count results)) 'pass 'fail))
+                (tests
+                 ,@(map report-test tests)))
+              `((status . error)
+                (message . ,(cdr-or (assoc 'message results) ""))))))))
+
+;; The task number that run-tasks-with-cli in test-util.ss adds to each
+;; result of a concept exercise, or #f.
+(define (task-id test)
+  (cdr-or (assoc 'task_id (cdr test)) #f))
+
+;; Remove the task number that starts the description of a test in a
+;; concept exercise, such as "2. " in "2. preparation time for one layer",
+;; since the website shows the test under its task instead.
+(define (strip-task-number name task-id)
+  (let ((prefix (format #f "~a. " task-id)))
+    (if (string-prefix? prefix name)
+        (substring name (string-length prefix))
+        name)))
 
 ;; Read one s-expression from the command's stdout. The command's
 ;; stderr passes straight through to ours. Returns #f if the output
@@ -255,22 +272,26 @@
 
 (define (report-test test)
   (let* ((attrs (cdr test))
+         (id (task-id test))
+         (name (cdr (assoc 'description attrs)))
          (message
           (and (failed-test? test)
                (format #f "Expected ~s but got ~s"
                        (cdr (assoc 'expected attrs))
                        (cdr (assoc 'actual attrs))))))
-    `((name . ,(cdr (assoc 'description attrs)))
+    `((name . ,(if id (strip-task-number name id) name))
       (status . ,(if (failed-test? test) "fail" "pass"))
       (output . ,(cdr (assoc 'stdout attrs)))
-      (test_code . ,(format-test-code (cdr (assoc 'code attrs))))
-      ,@(if message `((message . ,message)) '()))))
+      (test_code . ,(format-test-code (cdr (assoc 'code attrs))
+                                       (assoc 'top-level-value attrs)))
+      ,@(if message `((message . ,message)) '())
+      ,@(if id `((task_id . ,id)) '()))))
 
-(define (format-test-code code)
+(define (format-test-code code value?)
   (if (not (and (list? code) (not (null? code))))
       (scheme->pretty-string code)
       (case (car code)
-        ((test-success) (format-test-success code))
+        ((test-success) (format-test-success code value?))
         ((test-error) (format-test-error code))
         (else (scheme->pretty-string code)))))
 
@@ -278,10 +299,15 @@
 ;; comparator, procedure, inputs, and expected output respectively.
 ;; The output is not always quoted, so we actually need to treat it
 ;; specially and pull it out of the quote only when detected as a quoted list.
-(define (format-test-success code)
+;; When test-util.ss marks the test as checking a top-level value, such as
+;; (define expected-bake-time 60), the value is shown without a call:
+;; (= expected-bake-time 60), not (= (expected-bake-time) 60).
+(define (format-test-success code value?)
   (scheme->pretty-string
    `(,(third code)
-     (,(fourth code) ,@(cadr (fifth code)))
+     ,(if value?
+          (fourth code)
+          `(,(fourth code) ,@(cadr (fifth code))))
      ,(get-output (sixth code)))))
 
 (define (get-output x)
