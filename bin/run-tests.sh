@@ -23,11 +23,15 @@ for test_dir in tests/*; do
     bin/run.sh "${test_dir_name}" "${test_dir_path}" "${test_dir_path}"
 
     echo "${test_dir_name}: comparing results.json to expected_results.json"
-    diff "${results_file_path}" "${expected_results_file_path}"
+    # $(...) strips trailing newlines, so a newline at the end of either file doesn't count as a difference.
+    expected_results=$(mktemp)
+    printf '%s\n' "$(cat "${expected_results_file_path}")" > "${expected_results}"
+    printf '%s\n' "$(cat "${results_file_path}")" | diff - "${expected_results}"
 
     if [ $? -ne 0 ]; then
         exit_code=1
     fi
+    rm "${expected_results}"
 done
 
 exit ${exit_code}

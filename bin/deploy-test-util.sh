@@ -19,6 +19,4 @@ else
     die "'${1}' is not a file!"
 fi
 
-find tests -depth -name "test-util.ss" | while read -r old; do
-    cp "$new" "$old"
-done
+find tests -depth -name "test-util.ss" -exec cp "$new" {} \;
