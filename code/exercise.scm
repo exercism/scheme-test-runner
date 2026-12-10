@@ -297,8 +297,6 @@
 
 ;; The 3rd, 4th, 5th, and 6th elements of the src list are the
 ;; comparator, procedure, inputs, and expected output respectively.
-;; The output is not always quoted, so we actually need to treat it
-;; specially and pull it out of the quote only when detected as a quoted list.
 ;; When test-util.ss marks the test as checking a top-level value, such as
 ;; (define expected-bake-time 60), the value is shown without a call:
 ;; (= expected-bake-time 60), not (= (expected-bake-time) 60).
@@ -307,20 +305,63 @@
    `(,(third code)
      ,(if value?
           (fourth code)
-          `(,(fourth code) ,@(cadr (fifth code))))
-     ,(get-output (sixth code)))))
-
-(define (get-output x)
-  (cond
-   ((and (list? x) (not (null? x))
-         (equal? 'quote (car x)))
-    (cadr x))
-   (else x)))
+          (procedure-call (fourth code) (fifth code)))
+     ,(simplify-quote (sixth code)))))
 
 ;; The 3rd and 4th elements of the src list are procedure and its inputs.
 (define (format-test-error code)
   (scheme->pretty-string
-   `(,(third code) ,@(cadr (fourth code)))))
+   (procedure-call (third code) (fourth code))))
+
+;; The code that calls procedure with the inputs of a test, which are an
+;; expression for the list of arguments: usually a quoted or quasiquoted
+;; list, such as '("Elm" ("Scheme")), which gives the call
+;; (add-language "Elm" '("Scheme")).
+(define (procedure-call procedure inputs)
+  (cond
+   ((and (form? inputs 'quote) (list? (cadr inputs)))
+    (cons procedure (map quote-datum (cadr inputs))))
+   ((and (form? inputs 'quasiquote) (list? (cadr inputs))
+         (not (any splice? (cadr inputs))))
+    (cons procedure (map quasiquote-datum (cadr inputs))))
+   ((and (list? inputs) (pair? inputs) (eq? 'list (car inputs)))
+    (cons procedure (cdr inputs)))
+   (else (list 'apply procedure inputs))))
+
+;; Is x a list of two elements that starts with the symbol keyword, such as
+;; (quote x)?
+(define (form? x keyword)
+  (and (list? x) (= 2 (length x)) (eq? keyword (car x))))
+
+(define (splice? x)
+  (form? x 'unquote-splicing))
+
+;; The code for a value: lists, symbols and vectors need a quote mark, and
+;; other values, such as numbers and strings, stand for themselves.
+(define (quote-datum x)
+  (if (or (pair? x) (null? x) (symbol? x) (vector? x))
+      (list 'quote x)
+      x))
+
+;; The code for an element of a quasiquoted list.
+(define (quasiquote-datum x)
+  (cond
+   ((form? x 'unquote) (cadr x))
+   ((has-unquote? x) (list 'quasiquote x))
+   (else (quote-datum x))))
+
+(define (has-unquote? x)
+  (cond
+   ((pair? x) (or (form? x 'unquote) (splice? x)
+                  (has-unquote? (car x)) (has-unquote? (cdr x))))
+   ((vector? x) (has-unquote? (vector->list x)))
+   (else #f)))
+
+;; Remove the quote mark from a value that doesn't need one.
+(define (simplify-quote x)
+  (if (form? x 'quote)
+      (quote-datum (cadr x))
+      x))
 
 (define json-write
   (let ()
