@@ -6,15 +6,19 @@
 (read-enable 'r7rs-symbols)
 (print-enable 'r7rs-symbols)
 
+;; The features of the test runner interface that this test runner supports.
+(define features
+  '((tests "results_per_test" "task_ids")))
+
 (define (legacy-output-results status tests output)
-  (write-results `((version . 2)
+  (write-results `((features . ,features)
                    (status . ,status)
                    (tests . ,tests))))
 
 (define (legacy-report-results result)
   (if (null? result)
       (write-results
-       `((version . 2)
+       `((features . ,features)
          (status . error)
          (message . "legacy test crash")
          (tests)))
@@ -40,9 +44,7 @@
 (define (report-results results)
   (let ((tests (get-tests results)))
     (write-results
-     ;; Version 3 of the interface adds task_id, which only the tests of
-     ;; concept exercises have.
-     `((version . ,(if (any task-id tests) 3 2))
+     `((features . ,features)
        . ,(if (result-ok? results)
               `((status
                  . ,(if (zero? (failure-count results)) 'pass 'fail))
@@ -222,7 +224,7 @@
           (format (current-error-port) "Non-fatal error: ~s\n"
                   (process-condition e))
           (write-results
-           `((version . 2)
+           `((features . ,features)
              (status . error)
              (message . "Syntax error")
              (tests))))
