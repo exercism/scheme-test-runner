@@ -1,1 +1,1 @@
-{"version": 2, "status": "error", "message": "Syntax error", "tests": null}
+{"features": {"tests": ["results_per_test", "task_ids"]}, "status": "error", "message": "Syntax error", "tests": null}

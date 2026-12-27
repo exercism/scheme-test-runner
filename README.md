@@ -23,11 +23,27 @@ The output is to be in json in the file `results.json`.
 
 ### Output structure
 
-Fields are "status", "message"?, and "tests". Each test has "name",
+Fields are "features", "status", "message"?, and "tests". Each test has "name",
 "status", "message"?, "output" as fields.
 
 Possible values for status include "pass", "fail", "error". "error"
 is for unexpected exceptions.
+
+### Features
+
+Every `results.json` has a `features` key, which lists the features supported by this test runner.
+It takes the place of the `version` key.
+
+```json
+"features": {
+  "tests": ["results_per_test", "task_ids"]
+}
+```
+
+| Feature | Meaning |
+|---|---|
+| `tests.results_per_test` | `results.json` has a result for each test. |
+| `tests.task_ids` | Each test of a concept exercise has a `task_id`. |
 
 ### Running the fixture tests
 
